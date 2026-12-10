@@ -1,6 +1,7 @@
 ﻿# main.py
 # FastAPI Backend for Skyscrapers CSP Game
 
+from pathlib import Path
 import time
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -22,7 +23,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 class SolveInput(BaseModel):
@@ -82,17 +84,17 @@ def _solve_with_clues(board, clues, use_ac3=False):
 
 @app.get("/")
 def read_root():
-    return FileResponse("static/landing.html")
+    return FileResponse(STATIC_DIR / "landing.html")
 
 
 @app.get("/game")
 def read_game():
-    return FileResponse("static/game.html")
+    return FileResponse(STATIC_DIR / "game.html")
 
 
 @app.get("/favicon.ico")
 def favicon():
-    return FileResponse("static/favicon.svg", media_type="image/svg+xml")
+    return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
 @app.get("/generate")
@@ -202,3 +204,4 @@ def validate(data: SolveInput):
         "completed": filled,
         "solved": solved,
     }
+
