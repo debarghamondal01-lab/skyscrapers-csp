@@ -3,7 +3,7 @@
 An interactive 3D web-based Skyscrapers puzzle game built with **Python (FastAPI)** on the backend and **HTML5, CSS3 3D, and Vanilla JavaScript** on the frontend. Every puzzle is modeled as a **Constraint Satisfaction Problem (CSP)** and guaranteed to have one unique solution across 4x4, 5x5, and 6x6 grids.
 
 ## Live Demo
-- Web App: https://skyscrapers-csp.onrender.com
+- Web App: https://skyscrapers-csp.vercel.app
 
 ## CSP Algorithms Implemented
 
@@ -46,3 +46,4 @@ An interactive 3D web-based Skyscrapers puzzle game built with **Python (FastAPI
     uvicorn main:app --reload
 
 Open http://127.0.0.1:8000 in your browser.
+

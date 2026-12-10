@@ -5,7 +5,7 @@ Skyscrapers CSP is a 3D interactive Skyscrapers puzzle game and Constraint Satis
 
 ## Repository and Deployment
 - Repository: https://github.com/debarghamondal01-lab/skyscrapers-csp
-- Production Hosting: https://skyscrapers-csp.onrender.com
+- Production Hosting: https://skyscrapers-csp.vercel.app
 
 ## Folder Structure
 - `main.py`: FastAPI backend, static mount, favicon route, validation, smart hint, and solve endpoints.
@@ -24,3 +24,4 @@ Skyscrapers CSP is a 3D interactive Skyscrapers puzzle game and Constraint Satis
 - Custom SVG favicon served at `/static/favicon.svg` and `/favicon.ico`.
 - Interactive 3D extruded skyscrapers with natural left-to-right drag orbit, preset camera angles, click-to-sight edge clues, and live clue validation.
 - Mobile-first board ordering, fluid 4x4/5x5/6x6 3D board scaling down to 360px widths, and touch-friendly controls.
+
