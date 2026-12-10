@@ -1,309 +1,456 @@
-// script.js — Skyscrapers Game Logic
-console.log('✅ script.js loaded');
+﻿// script.js - Interactive 3D Skyscrapers Game Controller
 
 const API_URL = window.location.origin;
-console.log('API_URL:', API_URL);
 
-// ===== State =====
 let currentClues = null;
-let currentSolution = null;
 let currentBoard = [];
+let cellElements = new Map();
+let clueElements = { top: [], bottom: [], left: [], right: [] };
 let gridSize = 4;
+let difficulty = "medium";
 let selectedCell = null;
-let fixedCells = new Set();
 let mistakes = 0;
 let seconds = 0;
 let timerInterval = null;
+let isBusy = false;
 
-// ===== Init =====
-window.addEventListener('DOMContentLoaded', () => {
-    console.log('✅ DOM loaded, attaching listeners');
+// 3D Camera State
+const DEFAULT_CAM = { x: 50, z: -30 };
+let camX = DEFAULT_CAM.x;
+let camZ = DEFAULT_CAM.z;
+let isPointerDown = false;
+let didDrag = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let lastPointerX = 0;
+let lastPointerY = 0;
+
+window.addEventListener("DOMContentLoaded", () => {
+    const params = new URLSearchParams(window.location.search);
+    const parsedN = parseInt(params.get("n"), 10);
+    gridSize = [4, 5, 6].includes(parsedN) ? parsedN : 4;
+    const rawDiff = params.get("difficulty");
+    difficulty = ["easy", "medium", "hard"].includes(rawDiff) ? rawDiff : "medium";
+
+    const badge = document.getElementById("modeBadge");
+    if (badge) {
+        const capDiff = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
+        badge.textContent = `${gridSize} x ${gridSize} / ${capDiff}`;
+    }
+
     attachEventListeners();
+    setupCameraDrag();
     newGame();
 });
 
 function attachEventListeners() {
-    // Button click handlers
-    const buttons = {
-        'homeBtn': () => window.location.href = '/',
-        'hintBtn': getHint,
-        'solveBtn': () => solveBoard(false),
-        'solveAC3Btn': () => solveBoard(true),
-        'validateBtn': validateBoard
-    };
+    document.getElementById("homeBtn")?.addEventListener("click", () => {
+        window.location.href = "/";
+    });
+    document.getElementById("newGameBtn")?.addEventListener("click", newGame);
+    document.getElementById("hintBtn")?.addEventListener("click", getHint);
+    document.getElementById("solveBtn")?.addEventListener("click", () => solveBoard(false));
+    document.getElementById("solveAC3Btn")?.addEventListener("click", () => solveBoard(true));
+    document.getElementById("validateBtn")?.addEventListener("click", () => validateBoard(false));
+    document.getElementById("winNewGame")?.addEventListener("click", () => {
+        document.getElementById("winModal")?.classList.remove("visible");
+        newGame();
+    });
 
-    for (const [id, fn] of Object.entries(buttons)) {
-        const el = document.getElementById(id);
-        if (el) {
-            el.addEventListener('click', fn);
-            console.log(`✅ Attached listener to #${id}`);
-        } else {
-            console.error(`❌ Button #${id} not found!`);
-        }
-    }
+    document.getElementById("camIsoBtn")?.addEventListener("click", () => setCameraPreset(50, -30, "camIsoBtn"));
+    document.getElementById("camTopBtn")?.addEventListener("click", () => setCameraPreset(0, 0, "camTopBtn"));
+    document.getElementById("camSkylineBtn")?.addEventListener("click", () => setCameraPreset(66, -20, "camSkylineBtn"));
+    document.getElementById("camResetBtn")?.addEventListener("click", () => setCameraPreset(DEFAULT_CAM.x, DEFAULT_CAM.z, "camIsoBtn"));
 
-        // Keyboard support
-    document.addEventListener('keydown', (e) => {
-        if (!selectedCell) return;
-
-        if (e.key >= '1' && e.key <= '9') {
-            const num = parseInt(e.key);
+    document.addEventListener("keydown", (e) => {
+        if (!selectedCell || isBusy) return;
+        if (e.key >= "1" && e.key <= "9") {
+            const num = parseInt(e.key, 10);
             if (num <= gridSize) placeNumber(selectedCell.row, selectedCell.col, num);
-        }
-        else if (e.key === 'Backspace' || e.key === 'Delete') {
+        } else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") {
             placeNumber(selectedCell.row, selectedCell.col, 0);
-        }
-        else if (e.key === 'ArrowUp') {
+        } else if (e.key === "ArrowUp") {
             e.preventDefault();
             moveSelection(-1, 0);
-        }
-        else if (e.key === 'ArrowDown') {
+        } else if (e.key === "ArrowDown") {
             e.preventDefault();
             moveSelection(1, 0);
-        }
-        else if (e.key === 'ArrowLeft') {
+        } else if (e.key === "ArrowLeft") {
             e.preventDefault();
             moveSelection(0, -1);
-        }
-        else if (e.key === 'ArrowRight') {
+        } else if (e.key === "ArrowRight") {
             e.preventDefault();
             moveSelection(0, 1);
         }
     });
-
-    // Win modal "Back to Home" button
-    const winNewGameBtn = document.getElementById('winNewGame');
-    if (winNewGameBtn) {
-        winNewGameBtn.addEventListener('click', () => {
-            window.location.href = '/';
-        });
-    }
 }
 
-// ===== New Game =====
+function setActiveCamButton(id) {
+    document.querySelectorAll(".cam-btn").forEach((b) => b.classList.remove("active"));
+    if (id) document.getElementById(id)?.classList.add("active");
+}
+
+function applyCamera(smooth = false) {
+    const board = document.getElementById("boardContainer");
+    if (!board) return;
+    board.classList.toggle("cam-smooth", smooth);
+    board.classList.toggle("flat-mode", camX < 10);
+    board.style.setProperty("--cam-x", `${camX}deg`);
+    board.style.setProperty("--cam-z", `${camZ}deg`);
+}
+
+function setCameraPreset(x, z, activeBtnId = null) {
+    camX = x;
+    camZ = z;
+    setActiveCamButton(activeBtnId);
+    applyCamera(true);
+}
+
+function setupCameraDrag() {
+    const stage = document.getElementById("boardStage");
+    if (!stage) return;
+
+    stage.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        isPointerDown = true;
+        didDrag = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        stage.classList.add("dragging");
+    });
+
+    window.addEventListener("pointermove", (e) => {
+        if (!isPointerDown) return;
+        const totalDist = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+        if (totalDist > 6) {
+            didDrag = true;
+            setActiveCamButton(null);
+        }
+        if (!didDrag) return;
+
+        const dx = e.clientX - lastPointerX;
+        const dy = e.clientY - lastPointerY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+
+        camZ -= dx * 0.42;
+        camX = Math.max(0, Math.min(68, camX - dy * 0.35));
+        applyCamera(false);
+    });
+
+    const endDrag = () => {
+        if (!isPointerDown) return;
+        isPointerDown = false;
+        stage.classList.remove("dragging");
+        if (didDrag) {
+            setTimeout(() => { didDrag = false; }, 40);
+        }
+    };
+
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+}
+
 async function newGame() {
-    console.log('🎮 New Game started');
-    showMessage('Generating puzzle...');
+    if (isBusy) return;
+    isBusy = true;
+    showMessage("Generating unique puzzle...");
     resetTimer();
     mistakes = 0;
-    document.getElementById('mistakes').textContent = '0';
-    document.getElementById('algoUsed').textContent = '—';
-    document.getElementById('nodesExplored').textContent = '—';
-
-    // Read grid size and difficulty from URL params (set by landing page)
-    const urlParams = new URLSearchParams(window.location.search);
-    gridSize = parseInt(urlParams.get('n')) || 4;
-    const difficulty = urlParams.get('difficulty') || 'medium';
-    console.log(`  Grid: ${gridSize}x${gridSize}, Difficulty: ${difficulty}`);
+    document.getElementById("mistakes").textContent = "0";
+    document.getElementById("algoUsed").textContent = "-";
+    document.getElementById("nodesExplored").textContent = "-";
+    document.getElementById("solveTimeStat").textContent = "-";
 
     try {
-        const url = `${API_URL}/generate?n=${gridSize}&difficulty=${difficulty}`;
-        console.log('  Fetching:', url);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`Server returned ${res.status}`);
+        const res = await fetch(`${API_URL}/generate?n=${gridSize}&difficulty=${difficulty}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        console.log('  Received puzzle');
 
         currentClues = data.clues;
-        currentSolution = data.solution;
         currentBoard = Array.from({ length: gridSize }, () => Array(gridSize).fill(0));
-        fixedCells.clear();
-        selectedCell = null;
-        renderBoard();
+        selectedCell = { row: 0, col: 0 };
+
+        buildGrid();
+        refreshAllCells(false);
+        highlightCell(0, 0);
+        updateClueStatuses();
+        applyCamera(true);
         startTimer();
-        showMessage(`Puzzle generated in ${data.generation_time_seconds}s. Good luck!`);
+        const ms = Math.max(1, Math.round(data.generation_time_seconds * 1000));
+        showMessage(`Ready (${gridSize}x${gridSize}, ${difficulty}) generated in ${ms}ms.`);
     } catch (err) {
-        console.error('❌ Error in newGame:', err);
-        showMessage('Error: ' + err.message + '. Is the server running?', 'error');
+        showMessage(`Failed to generate puzzle: ${err.message}`, "error");
+    } finally {
+        isBusy = false;
     }
 }
 
-// ===== Render =====
-function renderBoard() {
-    console.log('🎨 Rendering board');
-    const container = document.getElementById('boardContainer');
-    if (!container) {
-        console.error('❌ boardContainer not found');
-        return;
-    }
-    container.innerHTML = '';
-    const n = gridSize;
-    const totalCols = n + 2;
-    const totalRows = n + 2;
+function buildGrid() {
+    const container = document.getElementById("boardContainer");
+    const frag = document.createDocumentFragment();
+    cellElements.clear();
+    clueElements = { top: [], bottom: [], left: [], right: [] };
 
-    container.style.gridTemplateColumns = `repeat(${totalCols}, auto)`;
-    container.style.gridTemplateRows = `repeat(${totalRows}, auto)`;
+    container.dataset.size = String(gridSize);
+    container.style.gridTemplateColumns = `var(--clue-size) repeat(${gridSize}, var(--cell-size)) var(--clue-size)`;
+    container.style.gridTemplateRows = `var(--clue-size) repeat(${gridSize}, var(--cell-size)) var(--clue-size)`;
 
-    // Top-left corner
-    const c1 = document.createElement('div');
-    c1.className = 'clue corner';
-    container.appendChild(c1);
+    const makeCorner = () => {
+        const el = document.createElement("div");
+        el.className = "clue corner";
+        return el;
+    };
 
-    // Top clues
-    for (let c = 0; c < n; c++) {
-        const clue = document.createElement('div');
-        const val = currentClues.top[c];
-        clue.className = 'clue' + (val === 0 ? ' empty' : '');
-        clue.textContent = val === 0 ? '·' : val;
-        container.appendChild(clue);
-    }
+    const makeClue = (side, index, val) => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "clue" + (val === 0 ? " empty" : "");
+        const span = document.createElement("span");
+        span.className = "clue-text";
+        span.textContent = val === 0 ? "." : String(val);
+        el.appendChild(span);
 
-    const c2 = document.createElement('div');
-    c2.className = 'clue corner';
-    container.appendChild(c2);
+        el.addEventListener("mouseenter", () => highlightSightline(side, index, true));
+        el.addEventListener("mouseleave", () => highlightSightline(side, index, false));
+        el.addEventListener("click", () => {
+            if (didDrag) return;
+            alignCameraToEdge(side);
+            highlightSightline(side, index, true);
+            setTimeout(() => highlightSightline(side, index, false), 1100);
+        });
 
-    // Rows
-    for (let r = 0; r < n; r++) {
-        const leftClue = document.createElement('div');
-        const lv = currentClues.left[r];
-        leftClue.className = 'clue' + (lv === 0 ? ' empty' : '');
-        leftClue.textContent = lv === 0 ? '·' : lv;
-        container.appendChild(leftClue);
+        clueElements[side][index] = el;
+        return el;
+    };
 
-        for (let c = 0; c < n; c++) {
-            const cell = document.createElement('div');
-            cell.className = 'cell';
-            cell.dataset.row = r;
-            cell.dataset.col = c;
-            cell.addEventListener('click', () => selectCell(r, c));
-            container.appendChild(cell);
+    frag.appendChild(makeCorner());
+    for (let c = 0; c < gridSize; c++) frag.appendChild(makeClue("top", c, currentClues.top[c]));
+    frag.appendChild(makeCorner());
+
+    for (let r = 0; r < gridSize; r++) {
+        frag.appendChild(makeClue("left", r, currentClues.left[r]));
+        for (let c = 0; c < gridSize; c++) {
+            const cell = document.createElement("div");
+            cell.className = "cell";
+            cell.dataset.row = String(r);
+            cell.dataset.col = String(c);
+            cell.addEventListener("click", () => {
+                if (!didDrag) selectCell(r, c);
+            });
+            cellElements.set(`${r},${c}`, cell);
+            frag.appendChild(cell);
         }
-
-        const rightClue = document.createElement('div');
-        const rv = currentClues.right[r];
-        rightClue.className = 'clue' + (rv === 0 ? ' empty' : '');
-        rightClue.textContent = rv === 0 ? '·' : rv;
-        container.appendChild(rightClue);
+        frag.appendChild(makeClue("right", r, currentClues.right[r]));
     }
 
-    const c3 = document.createElement('div');
-    c3.className = 'clue corner';
-    container.appendChild(c3);
+    frag.appendChild(makeCorner());
+    for (let c = 0; c < gridSize; c++) frag.appendChild(makeClue("bottom", c, currentClues.bottom[c]));
+    frag.appendChild(makeCorner());
 
-    for (let c = 0; c < n; c++) {
-        const clue = document.createElement('div');
-        const val = currentClues.bottom[c];
-        clue.className = 'clue' + (val === 0 ? ' empty' : '');
-        clue.textContent = val === 0 ? '·' : val;
-        container.appendChild(clue);
-    }
-
-    const c4 = document.createElement('div');
-    c4.className = 'clue corner';
-    container.appendChild(c4);
-
-    renderCells();
+    container.replaceChildren(frag);
     renderNumberPad();
     renderLegend();
 }
 
-function renderCells() {
-    document.querySelectorAll('.cell').forEach(cell => {
-        const r = parseInt(cell.dataset.row);
-        const c = parseInt(cell.dataset.col);
-        const val = currentBoard[r][c];
-        cell.innerHTML = '';
-        if (val > 0) {
-            const building = document.createElement('div');
-            building.style.cssText = 'display:flex; flex-direction:column-reverse; align-items:center; width:100%; height:100%; justify-content:flex-start; padding-top:4px;';
-            for (let i = 0; i < val; i++) {
-                const seg = document.createElement('div');
-                seg.className = `segment h${val}`;
-                building.appendChild(seg);
-            }
-            cell.appendChild(building);
+function alignCameraToEdge(side) {
+    const angles = {
+        bottom: { x: 64, z: 0 },
+        top: { x: 64, z: 180 },
+        left: { x: 64, z: -90 },
+        right: { x: 64, z: 90 },
+    };
+    const target = angles[side];
+    if (!target) return;
+    setCameraPreset(target.x, target.z, null);
+}
 
-            const num = document.createElement('span');
-            num.className = 'cell-number';
-            num.textContent = val;
-            cell.appendChild(num);
+function highlightSightline(side, index, on) {
+    const isRow = side === "left" || side === "right";
+    for (let i = 0; i < gridSize; i++) {
+        const key = isRow ? `${index},${i}` : `${i},${index}`;
+        cellElements.get(key)?.classList.toggle("sightline", on);
+    }
+}
+
+function createTowerElement(val, delayMs = 0) {
+    const tower = document.createElement("div");
+    tower.className = `tower-3d h${val}`;
+    tower.style.setProperty("--val", String(val));
+    if (delayMs > 0) {
+        tower.style.animationDelay = `${delayMs}ms`;
+    }
+
+    const front = document.createElement("div");
+    front.className = "tower-face face-front";
+    const back = document.createElement("div");
+    back.className = "tower-face face-back";
+    const right = document.createElement("div");
+    right.className = "tower-face face-right";
+    const left = document.createElement("div");
+    left.className = "tower-face face-left";
+
+    const roof = document.createElement("div");
+    roof.className = "tower-face face-roof";
+    const num = document.createElement("span");
+    num.className = "roof-num";
+    num.textContent = String(val);
+    roof.appendChild(num);
+
+    tower.append(front, back, right, left, roof);
+    return tower;
+}
+
+function updateSingleCell(r, c, delayMs = 0) {
+    const cell = cellElements.get(`${r},${c}`);
+    if (!cell) return;
+    const val = currentBoard[r][c];
+    cell.classList.remove("hint", "error", "solved");
+    cell.classList.toggle("occupied", val > 0);
+
+    if (val <= 0) {
+        cell.replaceChildren();
+        return;
+    }
+
+    const tower = createTowerElement(val, delayMs);
+    cell.replaceChildren(tower);
+}
+
+function refreshAllCells(stagger = false) {
+    for (let r = 0; r < gridSize; r++) {
+        for (let c = 0; c < gridSize; c++) {
+            const delay = stagger ? (r + c) * 32 : 0;
+            updateSingleCell(r, c, delay);
         }
-        cell.classList.remove('selected', 'hint', 'error', 'solved');
-    });
+    }
 }
 
 function renderLegend() {
-    const legend = document.getElementById('legend');
+    const legend = document.getElementById("legend");
     if (!legend) return;
-    legend.innerHTML = '';
-    const colors = ['#22c55e', '#3b82f6', '#8b5cf6', '#f43f5e', '#f59e0b', '#d946ef'];
+    const colors = ["#10b981", "#3b82f6", "#06b6d4", "#f59e0b", "#ef4444", "#eab308"];
+    const frag = document.createDocumentFragment();
     for (let i = 0; i < gridSize; i++) {
-        const item = document.createElement('div');
-        item.className = 'legend-item';
-        item.innerHTML = `<span class="swatch" style="background: ${colors[i]}"></span> Height ${i + 1}`;
-        legend.appendChild(item);
+        const item = document.createElement("div");
+        item.className = "legend-item";
+        const swatch = document.createElement("span");
+        swatch.className = "swatch";
+        swatch.style.background = colors[i];
+        item.append(swatch, ` Height ${i + 1}`);
+        frag.appendChild(item);
     }
+    legend.replaceChildren(frag);
 }
 
 function renderNumberPad() {
-    const pad = document.getElementById('numberPad');
+    const pad = document.getElementById("numberPad");
     if (!pad) return;
-    pad.innerHTML = '';
+    const colors = ["#10b981", "#3b82f6", "#06b6d4", "#f59e0b", "#ef4444", "#eab308"];
+    const frag = document.createDocumentFragment();
     for (let i = 1; i <= gridSize; i++) {
-        const btn = document.createElement('button');
-        btn.className = 'num-btn';
-        btn.textContent = i;
-        btn.addEventListener('click', () => {
-            if (selectedCell) placeNumber(selectedCell.row, selectedCell.col, i);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "num-btn";
+        btn.style.setProperty("--accent", colors[i - 1]);
+        btn.textContent = String(i);
+        btn.addEventListener("click", () => {
+            if (selectedCell && !isBusy) placeNumber(selectedCell.row, selectedCell.col, i);
         });
-        pad.appendChild(btn);
+        frag.appendChild(btn);
     }
-    const erase = document.createElement('button');
-    erase.className = 'num-btn erase';
-    erase.textContent = '⌫';
-    erase.addEventListener('click', () => {
-        if (selectedCell) placeNumber(selectedCell.row, selectedCell.col, 0);
+    const erase = document.createElement("button");
+    erase.type = "button";
+    erase.className = "num-btn erase";
+    erase.textContent = "Clear";
+    erase.addEventListener("click", () => {
+        if (selectedCell && !isBusy) placeNumber(selectedCell.row, selectedCell.col, 0);
     });
-    pad.appendChild(erase);
+    frag.appendChild(erase);
+    pad.replaceChildren(frag);
 }
 
-// ===== Interactions =====
-function selectCell(r, c) {
-    if (fixedCells.has(`${r},${c}`)) return;
-    document.querySelectorAll('.cell').forEach(cell => cell.classList.remove('selected'));
+function highlightCell(r, c) {
+    cellElements.forEach((el) => el.classList.remove("selected"));
     selectedCell = { row: r, col: c };
-    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
-    if (cell) cell.classList.add('selected');
+    cellElements.get(`${r},${c}`)?.classList.add("selected");
 }
+
+function selectCell(r, c) {
+    highlightCell(r, c);
+}
+
 function moveSelection(dr, dc) {
     if (!selectedCell) return;
-    const newR = selectedCell.row + dr;
-    const newC = selectedCell.col + dc;
-    if (newR < 0 || newR >= gridSize || newC < 0 || newC >= gridSize) return;
-    document.querySelectorAll('.cell').forEach(cell => cell.classList.remove('selected'));
-    selectedCell = { row: newR, col: newC };
-    const cell = document.querySelector(`.cell[data-row="${newR}"][data-col="${newC}"]`);
-    if (cell) cell.classList.add('selected');
+    const nextR = Math.max(0, Math.min(gridSize - 1, selectedCell.row + dr));
+    const nextC = Math.max(0, Math.min(gridSize - 1, selectedCell.col + dc));
+    highlightCell(nextR, nextC);
 }
-function placeNumber(r, c, num) {
-    if (fixedCells.has(`${r},${c}`)) return;
-    currentBoard[r][c] = num;
-    renderCells();
-    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
-    if (cell) cell.classList.add('selected');
 
-    // Check for constraint violations (duplicates in row/column)
-    const hasDuplicate = checkDuplicates(r, c, num);
-
-    if (num !== 0 && hasDuplicate) {
-        if (cell) cell.classList.add('error');
-        mistakes++;
-        document.getElementById('mistakes').textContent = mistakes;
-    } else if (num !== 0) {
-        if (isBoardComplete()) {
-            validateBoard(true);  // Auto-check when board is filled
+function countVisible(line) {
+    let count = 0;
+    let maxSeen = 0;
+    for (const h of line) {
+        if (h > maxSeen) {
+            count += 1;
+            maxSeen = h;
         }
+    }
+    return count;
+}
+
+function updateClueStatuses() {
+    if (!currentClues) return;
+
+    const setStatus = (el, clueVal, line) => {
+        if (!el) return;
+        el.classList.remove("clue-ok", "clue-bad");
+        if (!clueVal) return;
+        const complete = line.every((v) => v > 0) && new Set(line).size === gridSize;
+        if (!complete) return;
+        if (countVisible(line) === clueVal) {
+            el.classList.add("clue-ok");
+        } else {
+            el.classList.add("clue-bad");
+        }
+    };
+
+    for (let r = 0; r < gridSize; r++) {
+        const row = currentBoard[r];
+        setStatus(clueElements.left[r], currentClues.left[r], row);
+        setStatus(clueElements.right[r], currentClues.right[r], [...row].reverse());
+    }
+
+    for (let c = 0; c < gridSize; c++) {
+        const col = [];
+        for (let r = 0; r < gridSize; r++) col.push(currentBoard[r][c]);
+        setStatus(clueElements.top[c], currentClues.top[c], col);
+        setStatus(clueElements.bottom[c], currentClues.bottom[c], [...col].reverse());
+    }
+}
+
+function placeNumber(r, c, num) {
+    currentBoard[r][c] = num;
+    updateSingleCell(r, c, 0);
+    highlightCell(r, c);
+    updateClueStatuses();
+
+    const cell = cellElements.get(`${r},${c}`);
+    if (num !== 0 && checkDuplicates(r, c, num)) {
+        cell?.classList.add("error");
+        mistakes += 1;
+        document.getElementById("mistakes").textContent = String(mistakes);
+        showMessage(`Duplicate height ${num} in row or column.`, "error");
+    } else if (num !== 0 && isBoardComplete()) {
+        validateBoard(true);
     }
 }
 
 function checkDuplicates(r, c, num) {
-    if (num === 0) return false;
-    // Check row
     for (let i = 0; i < gridSize; i++) {
         if (i !== c && currentBoard[r][i] === num) return true;
-    }
-    // Check column
-    for (let i = 0; i < gridSize; i++) {
         if (i !== r && currentBoard[i][c] === num) return true;
     }
     return false;
@@ -318,140 +465,155 @@ function isBoardComplete() {
     return true;
 }
 
-// ===== Hints =====
-function getHint() {
-    console.log('💡 Hint clicked');
-
-    // Check if the board has any wrong entries first
-    const hasWrong = currentBoard.some((row, r) =>
-        row.some((val, c) => val !== 0 && currentSolution && currentSolution[r][c] !== val)
-    );
-    if (hasWrong) {
-        showMessage('❌ Fix the red cells before asking for a hint.', 'error');
-        return;
-    }
-
-    // Find the first empty cell and reveal its answer
-    for (let r = 0; r < gridSize; r++) {
-        for (let c = 0; c < gridSize; c++) {
-            if (currentBoard[r][c] === 0) {
-                const value = currentSolution[r][c];
-                currentBoard[r][c] = value;
-                renderCells();
-                const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
-                if (cell) cell.classList.add('hint');
-                showMessage(`💡 Try ${value} at row ${r + 1}, column ${c + 1}`, 'success');
-                return;
+async function getHint() {
+    if (isBusy) return;
+    isBusy = true;
+    try {
+        const res = await fetch(`${API_URL}/hint`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ board: currentBoard, clues: currentClues }),
+        });
+        const data = await res.json();
+        cellElements.forEach((el) => el.classList.remove("error"));
+        if (typeof data.row === "number" && typeof data.col === "number" && data.value) {
+            currentBoard[data.row][data.col] = data.value;
+            updateSingleCell(data.row, data.col, 0);
+            highlightCell(data.row, data.col);
+            cellElements.get(`${data.row},${data.col}`)?.classList.add("hint");
+            updateClueStatuses();
+            showMessage(data.message, "success");
+            if (isBoardComplete()) validateBoard(true);
+        } else {
+            if (Array.isArray(data.wrong_cells) && data.wrong_cells.length > 0) {
+                data.wrong_cells.forEach(([r, c]) => {
+                    cellElements.get(`${r},${c}`)?.classList.add("error");
+                });
             }
+            showMessage(data.message || "No hint available.", "error");
         }
+    } catch (err) {
+        showMessage(`Hint error: ${err.message}`, "error");
+    } finally {
+        isBusy = false;
     }
-    showMessage('✅ Board is already complete!', 'success');
 }
 
-// ===== Solve =====
 async function solveBoard(useAC3) {
-    console.log(`🤖 Solve clicked, AC-3: ${useAC3}`);
-    showMessage(useAC3 ? 'Solving with AC-3...' : 'Solving with Backtracking + FC + MRV...');
-    const endpoint = useAC3 ? '/solve-ac3' : '/solve';
+    if (isBusy) return;
+    isBusy = true;
+    showMessage(useAC3 ? "Solving with AC-3 + Line-GAC..." : "Solving with Backtracking + FC + MRV...");
+    const endpoint = useAC3 ? "/solve-ac3" : "/solve";
+
     try {
         const res = await fetch(`${API_URL}${endpoint}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ board: currentBoard, clues: currentClues })
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ board: currentBoard, clues: currentClues }),
         });
         const data = await res.json();
         if (!data.solved) {
-            showMessage('No solution exists.', 'error');
+            showMessage("No valid solution exists from the current state.", "error");
             return;
         }
+
         currentBoard = data.solution;
-        renderCells();
-        for (let r = 0; r < gridSize; r++) {
-            for (let c = 0; c < gridSize; c++) {
-                if (!fixedCells.has(`${r},${c}`)) {
-                    const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
-                    if (cell) cell.classList.add('solved');
-                }
-            }
-        }
+        refreshAllCells(true);
+        cellElements.forEach((el) => el.classList.add("solved"));
+        updateClueStatuses();
         stopTimer();
+
         const stats = data.algorithm_stats;
-        document.getElementById('algoUsed').textContent = useAC3 ? 'AC-3 + BT' : 'BT + FC + MRV';
-        document.getElementById('nodesExplored').textContent = stats.nodes_explored;
-        showMessage(`Solved in ${stats.time_seconds}s | Nodes: ${stats.nodes_explored} | Backtracks: ${stats.backtracks}`, 'success');
+        const solveMs = (stats.time_seconds * 1000).toFixed(2);
+        document.getElementById("algoUsed").textContent = useAC3 ? "AC-3 + BT" : "BT + FC + MRV";
+        document.getElementById("nodesExplored").textContent = String(stats.nodes_explored);
+        document.getElementById("solveTimeStat").textContent = `${solveMs}ms`;
+        const prefix = data.overwrote_conflicts ? "Cleared conflicting entries and solved" : "Solved";
+        showMessage(
+            `${prefix} in ${solveMs}ms | Nodes: ${stats.nodes_explored} | Backtracks: ${stats.backtracks}`,
+            "success"
+        );
     } catch (err) {
-        console.error('❌ Solve error:', err);
-        showMessage('Error solving board.', 'error');
+        showMessage(`Solve error: ${err.message}`, "error");
+    } finally {
+        isBusy = false;
     }
 }
 
-// ===== Validate =====
 async function validateBoard(autoTriggered = false) {
-    console.log('✓ Validate clicked');
-    if (!autoTriggered) showMessage('Validating...');
+    if (!autoTriggered) showMessage("Validating skyline...");
     try {
         const res = await fetch(`${API_URL}/validate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ board: currentBoard, clues: currentClues })
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ board: currentBoard, clues: currentClues }),
         });
         const data = await res.json();
-        console.log('  Validate response:', data);
+
+        cellElements.forEach((el) => el.classList.remove("error"));
+        updateClueStatuses();
 
         if (data.solved) {
             stopTimer();
-            showMessage('🎉 Perfect! The puzzle is correctly solved!', 'success');
+            showMessage("Skyline verified. All constraints satisfied.", "success");
             showWinPopup();
         } else if (data.completed && !data.valid) {
-            showMessage('❌ Board is complete but has duplicate conflicts.', 'error');
+            showMessage("Grid is full but contains row or column duplicates.", "error");
         } else if (data.completed && data.valid && !data.solved) {
-            showMessage('⚠️ Board is complete but the edge clues are not satisfied. Recheck your solution.', 'error');
+            showMessage("Grid is full with no duplicates, but highlighted edge clues do not match.", "error");
         } else if (data.valid) {
-            showMessage('✓ No conflicts so far. Keep going!');
+            showMessage("No conflicts detected so far.");
         } else {
-            showMessage(`❌ Conflicts at ${data.conflicts.length} cell(s). Fix the red cells.`, 'error');
+            showMessage(`Conflicts in ${data.conflicts.length} cell(s).`, "error");
             data.conflicts.forEach(([r, c]) => {
-                const cell = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
-                if (cell) cell.classList.add('error');
+                cellElements.get(`${r},${c}`)?.classList.add("error");
             });
         }
     } catch (err) {
-        console.error('❌ Validate error:', err);
-        showMessage('Error validating.', 'error');
+        showMessage(`Validation error: ${err.message}`, "error");
     }
 }
 
-// ===== Timer =====
 function startTimer() {
     stopTimer();
     seconds = 0;
-    document.getElementById('timer').textContent = '00:00';
+    document.getElementById("timer").textContent = "00:00";
     timerInterval = setInterval(() => {
-        seconds++;
-        document.getElementById('timer').textContent = formatTime(seconds);
+        seconds += 1;
+        document.getElementById("timer").textContent = formatTime(seconds);
     }, 1000);
 }
-function stopTimer() { if (timerInterval) clearInterval(timerInterval); timerInterval = null; }
-function resetTimer() { stopTimer(); seconds = 0; document.getElementById('timer').textContent = '00:00'; }
+
+function stopTimer() {
+    if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+}
+
+function resetTimer() {
+    stopTimer();
+    seconds = 0;
+    document.getElementById("timer").textContent = "00:00";
+}
+
 function formatTime(s) {
-    const m = Math.floor(s / 60).toString().padStart(2, '0');
-    const sec = (s % 60).toString().padStart(2, '0');
+    const m = Math.floor(s / 60).toString().padStart(2, "0");
+    const sec = (s % 60).toString().padStart(2, "0");
     return `${m}:${sec}`;
 }
 
-// ===== Win Popup =====
 function showWinPopup() {
-    document.getElementById('winTime').textContent = formatTime(seconds);
-    document.getElementById('winMistakes').textContent = mistakes;
-    document.getElementById('winGrid').textContent = `${gridSize}×${gridSize}`;
-    setTimeout(() => {
-        document.getElementById('winModal').classList.add('visible');
-    }, 400);
+    document.getElementById("winTime").textContent = formatTime(seconds);
+    document.getElementById("winMistakes").textContent = String(mistakes);
+    document.getElementById("winGrid").textContent = `${gridSize}x${gridSize}`;
+    document.getElementById("winModal")?.classList.add("visible");
 }
 
-// ===== Message =====
-function showMessage(msg, type = '') {
-    const el = document.getElementById('message');
+function showMessage(msg, type = "") {
+    const el = document.getElementById("message");
+    if (!el) return;
     el.textContent = msg;
-    el.className = 'message' + (type ? ' ' + type : '');
+    el.className = "message" + (type ? ` ${type}` : "");
 }
+

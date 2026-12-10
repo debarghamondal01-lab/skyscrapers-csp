@@ -1,119 +1,218 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Skyscrapers — Home</title>
-    <link rel="stylesheet" href="/static/style.css?v=3">
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <title>Skyscrapers CSP - 3D Puzzle Setup</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/style.css?v=8">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 </head>
-<body>
-    <div class="app-container landing-container">
-        <header class="app-header">
-            <h1>🏙️ Skyscrapers</h1>
-            <p class="subtitle">A Constraint Satisfaction Puzzle</p>
-        </header>
+<body class="landing-body">
+    <main class="landing-shell">
+        <section class="landing-card">
+            <div class="landing-copy">
+                <div class="eyebrow">Constraint Satisfaction Engine</div>
+                <h1 class="brand-title">Skyscrapers 3D</h1>
+                <p class="brand-subtitle">
+                    Build a skyline where every row and column has unique building heights and satisfies every edge visibility clue.
+                </p>
 
-        <div class="landing-section">
-            <h3 class="landing-label">🎯 Difficulty</h3>
-            <div class="chip-group" id="difficultyGroup">
-                <button class="chip" data-value="easy">Easy</button>
-                <button class="chip active" data-value="medium">Medium</button>
-                <button class="chip" data-value="hard">Hard</button>
+                <div class="setup-block">
+                    <div class="setup-label">Difficulty</div>
+                    <div class="chip-group" id="difficultyGroup">
+                        <button type="button" class="chip" data-value="easy">Easy</button>
+                        <button type="button" class="chip active" data-value="medium">Medium</button>
+                        <button type="button" class="chip" data-value="hard">Hard</button>
+                    </div>
+                </div>
+
+                <div class="setup-block">
+                    <div class="setup-label">Grid Size</div>
+                    <div class="chip-group" id="gridGroup">
+                        <button type="button" class="chip active" data-value="4">4 x 4</button>
+                        <button type="button" class="chip" data-value="5">5 x 5</button>
+                        <button type="button" class="chip" data-value="6">6 x 6</button>
+                    </div>
+                </div>
+
+                <div class="landing-actions">
+                    <button type="button" id="playBtn" class="btn primary large">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        <span>Start Puzzle</span>
+                    </button>
+                    <button type="button" id="aboutBtn" class="btn large">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                        <span>CSP Rules</span>
+                    </button>
+                </div>
             </div>
-        </div>
 
-        <div class="landing-section">
-            <h3 class="landing-label">📐 Grid Size</h3>
-            <div class="chip-group" id="gridGroup">
-                <button class="chip active" data-value="4">4 × 4</button>
-                <button class="chip" data-value="5">5 × 5</button>
-                <button class="chip" data-value="6">6 × 6</button>
+            <div class="landing-preview">
+                <div class="preview-header">
+                    <span class="preview-badge" id="previewLabel">4 x 4 Interactive Skyline</span>
+                    <span class="preview-hint">Drag to orbit</span>
+                </div>
+                <div class="preview-stage" id="previewStage">
+                    <div class="preview-board" id="previewBoard"></div>
+                </div>
             </div>
-        </div>
+        </section>
+    </main>
 
-        <div class="landing-actions">
-            <button id="aboutBtn" class="btn large">ℹ️ About</button>
-            <button id="playBtn" class="btn primary large">▶️ Play</button>
-        </div>
-    </div>
-
-    <!-- About Modal -->
-    <div id="aboutModal" class="modal-overlay">
+    <div id="aboutModal" class="modal-overlay" aria-hidden="true">
         <div class="modal">
             <div class="modal-header">
-                <h2>ℹ️ About Skyscrapers</h2>
-                <button class="modal-close" id="closeAbout">✕</button>
+                <h2>Rules and CSP Algorithms</h2>
+                <button type="button" class="modal-close" id="closeAbout" aria-label="Close">X</button>
             </div>
             <div class="modal-body">
-                <h3>📖 How to Play</h3>
+                <h3>Puzzle Rules</h3>
                 <ul>
-                    <li>Fill the grid so every <strong>row</strong> and <strong>column</strong> contains each number exactly once.</li>
-                    <li>The numbers on the edges tell you how many buildings you can see from that direction.</li>
-                    <li>A taller building <strong>hides</strong> shorter ones behind it.</li>
-                    <li>Click a cell, then click a number to place a building.</li>
+                    <li>Place buildings of height 1 to N in every row and column with no repeats.</li>
+                    <li>Edge numbers tell you how many buildings are visible from that side.</li>
+                    <li>Taller buildings block all shorter buildings behind them.</li>
                 </ul>
 
-                <h3>🧠 CSP Algorithms Used</h3>
+                <h3>CSP Algorithms Implemented</h3>
                 <ul>
-                    <li><strong>Backtracking Search</strong> — core recursive search</li>
-                    <li><strong>Forward Checking</strong> — prunes impossible values</li>
-                    <li><strong>MRV</strong> — picks the most-constrained cell first</li>
-                    <li><strong>Degree Heuristic</strong> — tie-breaker for MRV</li>
-                    <li><strong>LCV</strong> — tries least-constraining values first</li>
-                    <li><strong>AC-3</strong> — arc consistency preprocessing</li>
+                    <li><strong>Backtracking + Forward Checking</strong>: Prunes impossible values immediately after each assignment.</li>
+                    <li><strong>MRV + Degree Heuristic</strong>: Selects the most constrained variable first to fail early.</li>
+                    <li><strong>LCV</strong>: Orders candidate heights by least impact on neighbor domains.</li>
+                    <li><strong>AC-3 + Line-GAC</strong>: Propagates arc consistency and valid visibility permutations before and during search.</li>
                 </ul>
-
-                <h3>🎯 Try This Demo</h3>
-                <ol>
-                    <li>Play a puzzle.</li>
-                    <li>Click <strong>🤖 Solve (CSP)</strong> — note the "Nodes" value.</li>
-                    <li>Click <strong>🏠 Home</strong>, then start a new game.</li>
-                    <li>Click <strong>⚡ Solve (AC-3)</strong> — compare "Nodes".</li>
-                    <li>AC-3 explores fewer nodes → proves the optimization!</li>
-                </ol>
             </div>
         </div>
     </div>
 
     <script>
-        let selectedDifficulty = 'medium';
+        let selectedDifficulty = "medium";
         let selectedGrid = 4;
+        let pCamX = 54;
+        let pCamZ = -34;
+        let pDragging = false;
+        let pLastX = 0;
+        let pLastY = 0;
+        let autoSpinId = null;
 
-        // Chip selection — difficulty
-        document.querySelectorAll('#difficultyGroup .chip').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('#difficultyGroup .chip').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
+        const previewStage = document.getElementById("previewStage");
+        const previewBoard = document.getElementById("previewBoard");
+        const previewLabel = document.getElementById("previewLabel");
+
+        function applyPreviewCamera() {
+            previewBoard.style.setProperty("--cam-x", `${pCamX}deg`);
+            previewBoard.style.setProperty("--cam-z", `${pCamZ}deg`);
+        }
+
+        function buildPreviewCity(n) {
+            previewBoard.dataset.size = String(n);
+            previewBoard.style.gridTemplateColumns = `repeat(${n}, var(--p-cell))`;
+            previewBoard.style.gridTemplateRows = `repeat(${n}, var(--p-cell))`;
+            previewLabel.textContent = `${n} x ${n} Interactive Skyline`;
+
+            const frag = document.createDocumentFragment();
+            for (let r = 0; r < n; r++) {
+                for (let c = 0; c < n; c++) {
+                    const h = ((r * 2 + c + 1) % n) + 1;
+                    const plot = document.createElement("div");
+                    plot.className = "preview-cell";
+
+                    const tower = document.createElement("div");
+                    tower.className = `tower-3d preview-tower h${h}`;
+                    tower.style.setProperty("--val", String(h));
+                    tower.style.animationDelay = `${(r + c) * 45}ms`;
+
+                    const roof = document.createElement("div");
+                    roof.className = "tower-face face-roof";
+                    const num = document.createElement("span");
+                    num.className = "roof-num";
+                    num.textContent = String(h);
+                    roof.appendChild(num);
+
+                    const front = document.createElement("div");
+                    front.className = "tower-face face-front";
+                    const back = document.createElement("div");
+                    back.className = "tower-face face-back";
+                    const right = document.createElement("div");
+                    right.className = "tower-face face-right";
+                    const left = document.createElement("div");
+                    left.className = "tower-face face-left";
+
+                    tower.append(front, back, right, left, roof);
+                    plot.appendChild(tower);
+                    frag.appendChild(plot);
+                }
+            }
+            previewBoard.replaceChildren(frag);
+            applyPreviewCamera();
+        }
+
+        function startGentleSpin() {
+            if (autoSpinId) cancelAnimationFrame(autoSpinId);
+            const tick = () => {
+                if (!pDragging) {
+                    pCamZ = (pCamZ - 0.14) % 360;
+                    applyPreviewCamera();
+                }
+                autoSpinId = requestAnimationFrame(tick);
+            };
+            autoSpinId = requestAnimationFrame(tick);
+        }
+
+        previewStage.addEventListener("pointerdown", (e) => {
+            pDragging = true;
+            pLastX = e.clientX;
+            pLastY = e.clientY;
+            previewStage.setPointerCapture(e.pointerId);
+        });
+
+        previewStage.addEventListener("pointermove", (e) => {
+            if (!pDragging) return;
+            const dx = e.clientX - pLastX;
+            const dy = e.clientY - pLastY;
+            pLastX = e.clientX;
+            pLastY = e.clientY;
+            pCamZ -= dx * 0.45;
+            pCamX = Math.max(18, Math.min(68, pCamX - dy * 0.35));
+            applyPreviewCamera();
+        });
+
+        const endPreviewDrag = () => { pDragging = false; };
+        previewStage.addEventListener("pointerup", endPreviewDrag);
+        previewStage.addEventListener("pointercancel", endPreviewDrag);
+
+        document.querySelectorAll("#difficultyGroup .chip").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#difficultyGroup .chip").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
                 selectedDifficulty = btn.dataset.value;
             });
         });
 
-        // Chip selection — grid
-        document.querySelectorAll('#gridGroup .chip').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('#gridGroup .chip').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                selectedGrid = parseInt(btn.dataset.value);
+        document.querySelectorAll("#gridGroup .chip").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#gridGroup .chip").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                selectedGrid = parseInt(btn.dataset.value, 10);
+                buildPreviewCity(selectedGrid);
             });
         });
 
-        // Play button
-        document.getElementById('playBtn').addEventListener('click', () => {
+        document.getElementById("playBtn").addEventListener("click", () => {
             window.location.href = `/game?n=${selectedGrid}&difficulty=${selectedDifficulty}`;
         });
 
-        // About modal
-        const modal = document.getElementById('aboutModal');
-        document.getElementById('aboutBtn').addEventListener('click', () => {
-            modal.classList.add('visible');
+        const modal = document.getElementById("aboutModal");
+        document.getElementById("aboutBtn").addEventListener("click", () => modal.classList.add("visible"));
+        document.getElementById("closeAbout").addEventListener("click", () => modal.classList.remove("visible"));
+        modal.addEventListener("click", (e) => {
+            if (e.target === modal) modal.classList.remove("visible");
         });
-        document.getElementById('closeAbout').addEventListener('click', () => {
-            modal.classList.remove('visible');
-        });
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) modal.classList.remove('visible');
-        });
+
+        buildPreviewCity(4);
+        startGentleSpin();
     </script>
 </body>
 </html>
+
+

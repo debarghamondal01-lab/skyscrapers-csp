@@ -1,104 +1,142 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Skyscrapers — Play</title>
-    <link rel="stylesheet" href="/static/style.css?v=3">
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <title>Skyscrapers CSP - 3D Play</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="stylesheet" href="/static/style.css?v=8">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="game-body">
     <div class="app-container game-page-container">
-        <header class="app-header">
-            <h1>🏙️ Skyscrapers</h1>
-            <p class="subtitle">A Constraint Satisfaction Puzzle</p>
+        <header class="top-bar">
+            <div class="top-bar-brand">
+                <h1>Skyscrapers 3D</h1>
+                <span class="mode-tag" id="modeBadge">4 x 4 / Medium</span>
+            </div>
+            <div class="camera-bar" role="group" aria-label="3D Camera View">
+                <button type="button" id="camIsoBtn" class="cam-btn active">3D Isometric</button>
+                <button type="button" id="camTopBtn" class="cam-btn">Top-Down</button>
+                <button type="button" id="camSkylineBtn" class="cam-btn">Skyline</button>
+                <button type="button" id="camResetBtn" class="cam-btn">Reset</button>
+            </div>
         </header>
 
-        <div id="message" class="message">Welcome! Good luck with the puzzle.</div>
+        <div id="message" class="message">Generating puzzle...</div>
 
         <div class="game-layout">
-            <!-- LEFT: Controls + Stats -->
-                        <aside class="controls-panel">
+            <aside class="controls-panel">
                 <div class="panel-section">
-                    <div class="panel-title">🎮 Controls</div>
-                    <button id="homeBtn" class="btn panel-btn">🏠 Home</button>
-                    <button id="hintBtn" class="btn panel-btn">💡 Hint</button>
-                    <button id="solveBtn" class="btn panel-btn">🤖 Solve (CSP)</button>
-                    <button id="solveAC3Btn" class="btn panel-btn">⚡ Solve (AC-3)</button>
-                    <button id="validateBtn" class="btn panel-btn primary">✓ Validate</button>
+                    <div class="panel-title">Actions</div>
+                    <button type="button" id="homeBtn" class="btn panel-btn">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
+                        <span>Home</span>
+                    </button>
+                    <button type="button" id="newGameBtn" class="btn panel-btn">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        <span>New Puzzle</span>
+                    </button>
+                    <button type="button" id="hintBtn" class="btn panel-btn">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+                        <span>Hint</span>
+                    </button>
+                    <button type="button" id="solveBtn" class="btn panel-btn">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+                        <span>Solve (CSP)</span>
+                    </button>
+                    <button type="button" id="solveAC3Btn" class="btn panel-btn">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>Solve (AC-3)</span>
+                    </button>
+                    <button type="button" id="validateBtn" class="btn panel-btn primary">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span>Validate</span>
+                    </button>
                 </div>
 
                 <div class="panel-section">
-                    <div class="panel-title">📊 Statistics</div>
+                    <div class="panel-title">Live Metrics</div>
                     <div class="stat-row">
-                        <span class="stat-label">⏱️ Time</span>
-                        <span id="timer" class="stat-value">00:00</span>
+                        <span class="stat-label">Time</span>
+                        <span id="timer" class="stat-value mono">00:00</span>
                     </div>
                     <div class="stat-row">
-                        <span class="stat-label">❌ Mistakes</span>
-                        <span id="mistakes" class="stat-value">0</span>
+                        <span class="stat-label">Mistakes</span>
+                        <span id="mistakes" class="stat-value mono">0</span>
                     </div>
                     <div class="stat-row">
-                        <span class="stat-label">🧠 Algorithm</span>
-                        <span id="algoUsed" class="stat-value">—</span>
+                        <span class="stat-label">Algorithm</span>
+                        <span id="algoUsed" class="stat-value mono">-</span>
                     </div>
                     <div class="stat-row">
-                        <span class="stat-label">🔍 Nodes</span>
-                        <span id="nodesExplored" class="stat-value">—</span>
+                        <span class="stat-label">Nodes</span>
+                        <span id="nodesExplored" class="stat-value mono">-</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Solve Time</span>
+                        <span id="solveTimeStat" class="stat-value mono">-</span>
                     </div>
                 </div>
             </aside>
 
-            <!-- CENTER: Game Grid -->
-            <div class="board-center">
-                <div id="boardContainer" class="board-container"></div>
-                <div class="legend" id="legend"></div>
+            <section class="board-center">
+                <div class="stage-tip">Drag stage to rotate 3D city. Click any edge clue to align sightline.</div>
+                <div class="board-stage" id="boardStage">
+                    <div id="boardContainer" class="board-container cam-smooth"></div>
+                </div>
                 <div class="number-pad" id="numberPad"></div>
-            </div>
+                <div class="legend" id="legend"></div>
+            </section>
 
-            <!-- RIGHT: How to Play -->
             <aside class="info-side">
                 <div class="info-card">
-                    <h3>📖 How to Play</h3>
+                    <h3>Interactive Controls</h3>
                     <ul>
-                        <li>Fill the grid so every <strong>row</strong> and <strong>column</strong> contains each number exactly once.</li>
-                        <li>The numbers on the edges tell you how many buildings you can see from that direction.</li>
-                        <li>A taller building <strong>hides</strong> shorter ones behind it.</li>
-                        <li>Click a cell, then click a number to place a building.</li>
-                        <li>Use <strong>💡 Hint</strong> when stuck.</li>
-                        <li>Click <strong>✓ Validate</strong> to check your solution.</li>
+                        <li><strong>Drag Board</strong>: Orbit 360 degrees and tilt the skyline.</li>
+                        <li><strong>Click Edge Clue</strong>: Swing camera to sight down that row or column.</li>
+                        <li><strong>Click Cell + Keys</strong>: Use keys 1 to 6, arrows, or Backspace.</li>
+                        <li><strong>Live Clues</strong>: Completed lines highlight green when matched or red if violated.</li>
+                    </ul>
+                </div>
+
+                <div class="info-card">
+                    <h3>Algorithm Comparison</h3>
+                    <ul>
+                        <li>Click <strong>Solve (CSP)</strong> to run Backtracking + Forward Checking + MRV + LCV.</li>
+                        <li>Start a <strong>New Puzzle</strong> and click <strong>Solve (AC-3)</strong> to compare node pruning.</li>
                     </ul>
                 </div>
             </aside>
         </div>
     </div>
 
-    <!-- Win Modal -->
     <div id="winModal" class="modal-overlay">
         <div class="modal win-modal">
-            <div class="win-icon">🎉</div>
-            <h2 class="win-title">Congratulations!</h2>
-            <p class="win-subtitle">You solved the puzzle!</p>
+            <h2 class="win-title">Skyline Complete</h2>
+            <p class="win-subtitle">Every row, column, and visibility clue is satisfied.</p>
             <div class="win-stats">
                 <div class="win-stat">
                     <span class="win-stat-label">Time</span>
-                    <span class="win-stat-value" id="winTime">00:00</span>
+                    <span class="win-stat-value mono" id="winTime">00:00</span>
                 </div>
                 <div class="win-stat">
                     <span class="win-stat-label">Mistakes</span>
-                    <span class="win-stat-value" id="winMistakes">0</span>
+                    <span class="win-stat-value mono" id="winMistakes">0</span>
                 </div>
                 <div class="win-stat">
                     <span class="win-stat-label">Grid</span>
-                    <span class="win-stat-value" id="winGrid">4×4</span>
+                    <span class="win-stat-value mono" id="winGrid">4x4</span>
                 </div>
             </div>
             <div class="win-actions">
-                <button id="winNewGame" class="btn primary large">🏠 Back to Home</button>
+                <button type="button" id="winNewGame" class="btn primary large">Next Puzzle</button>
             </div>
         </div>
     </div>
 
-    <script src="/static/script.js?v=3"></script>
+    <script src="/static/script.js?v=7"></script>
 </body>
 </html>
+
+

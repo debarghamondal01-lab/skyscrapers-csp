@@ -1,80 +1,48 @@
-# 🏙️ Skyscrapers — A CSP-Based Puzzle Game
+﻿# Skyscrapers 3D - CSP Puzzle Solver and Game
 
-A fully functional web-based Skyscrapers puzzle game built with **Python (FastAPI)** on the backend and **HTML/CSS/JavaScript** on the frontend. The puzzle is modeled as a **Constraint Satisfaction Problem (CSP)** and solved using classic AI algorithms.
+An interactive 3D web-based Skyscrapers puzzle game built with **Python (FastAPI)** on the backend and **HTML5, CSS3 3D, and Vanilla JavaScript** on the frontend. Every puzzle is modeled as a **Constraint Satisfaction Problem (CSP)** and guaranteed to have one unique solution across 4x4, 5x5, and 6x6 grids.
 
-## 🎯 What is Skyscrapers?
+## Live Demo
+- Web App: https://skyscrapers-csp.onrender.com
 
-You have an N×N grid (4×4, 5×5, or 6×6). Each cell contains a skyscraper of height 1 to N. Every row and column must contain each height exactly once. Numbers on the outside edges tell you how many buildings are visible from that direction — a taller building hides all shorter ones behind it.
-
-The player must fill the grid so every clue is satisfied.
-
-## 🧠 CSP Algorithms Implemented
+## CSP Algorithms Implemented
 
 | Algorithm | Purpose |
 |-----------|---------|
 | **Backtracking Search** | Core recursive search framework |
-| **Forward Checking** | Prunes impossible values from neighbors |
-| **MRV (Minimum Remaining Values)** | Picks the most-constrained variable first |
-| **Degree Heuristic** | Tie-breaker for MRV |
-| **LCV (Least Constraining Value)** | Tries values that constrain neighbors least |
-| **AC-3 (Arc Consistency 3)** | Constraint propagation preprocessing |
+| **Forward Checking** | Prunes peer domains and verifies affected row/column permutations |
+| **MRV (Minimum Remaining Values)** | Selects the cell with the smallest remaining domain first |
+| **Degree Heuristic** | Tie-breaker preferring the variable with the most unassigned peers |
+| **LCV (Least Constraining Value)** | Orders candidate heights by least domain impact on peers |
+| **AC-3 + Line-GAC** | Propagates arc consistency and precomputed visibility permutations |
 
-## 🚀 Features
+## Key Features
+- 3 grid sizes (4x4, 5x5, 6x6) and 3 difficulties (Easy, Medium, Hard)
+- Strictly unique-solution puzzle generation verified exhaustively in milliseconds
+- True 5-face CSS 3D extruded buildings with drag-to-orbit camera and view presets
+- Interactive edge clues with hover sightlines, click-to-align camera, and live match status
+- Smart hint endpoint that highlights conflicting entries when the board has mistakes
+- Fully responsive layout for desktop, tablet, and mobile screens
 
-- 🎮 3 grid sizes (4×4, 5×5, 6×6)
-- 🎚️ 3 difficulty levels (Easy, Medium, Hard)
-- 💡 Hint system (client-side, instant)
-- 🤖 Two solve modes: **Backtracking+FC+MRV** and **AC-3+Backtracking**
-- 📊 Real-time statistics (nodes explored, backtracks, time)
-- ✓ Board validation with conflict detection
-- 🎨 Beautiful dark-themed 3D-styled UI
-- ⌨️ Keyboard support (number keys + backspace)
-- ⏱️ Timer and mistake counter
+## Project Structure
 
-## 🧠 Tech Stack
+    skyscrapers-csp/
+    |-- main.py             # FastAPI backend, routes, and CSP endpoints
+    |-- csp_solver.py       # Bitmask CSP solver with AC-3 and Line-GAC
+    |-- generator.py        # Fast unique-solution puzzle generator
+    |-- requirements.txt    # Python dependencies
+    |-- PROJECT_DOCS.md     # Technical documentation
+    |-- README.md           # Project overview
+    `-- static/
+        |-- favicon.svg     # Custom SVG favicon
+        |-- landing.html    # Setup page with interactive 3D preview
+        |-- game.html       # 3D gameplay interface
+        |-- script.js       # 3D camera, interactions, and API client
+        `-- style.css       # Architectural 3D theme and mobile responsiveness
 
-- **Backend:** Python, FastAPI, Uvicorn, Pydantic
-- **CSP Engine:** Pure Python (no external solver libraries)
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript
-- **Font:** Poppins (Google Fonts)
+## Run Locally
 
-## 📁 Project Structure
-skyscrapers-csp/
-├── main.py # FastAPI backend + endpoints
-├── csp_solver.py # CSP algorithms
-├── generator.py # Puzzle generator
-├── requirements.txt # Dependencies
-├── README.md # This file
-└── static/
-├── index.html # Main UI
-├── style.css # Styling
-└── script.js # Game logic
+    pip install -r requirements.txt
+    uvicorn main:app --reload
 
-## 🌐 Live Demo
-
-**🎮 Play the game online:** https://skyscrapers-csp.onrender.com/
-> ⚠️ **Note:** The free Render tier sleeps after 15 minutes of inactivity. The first visit will take 30-60 seconds to wake up the server. Subsequent visits are instant.
-
-## ⚙️ How to Run Locally
-
-1. Clone the repository: git clone https://github.com/YOUR_USERNAME/skyscrapers-csp.git
-                         cd skyscrapers-csp
-
-2. Install dependencies: pip install -r requirements.txt
-
-3. Start the server: uvicorn main:app
-
-4. Open your browser at `http://127.0.0.1:8000`
-
-## 🔬 Algorithm Comparison Demo
-
-1. Click **New Game** with any difficulty
-2. Click **🤖 Solve (CSP)** — note the "Nodes" value in the stats bar
-3. Click **New Game** again
-4. Click **⚡ Solve (AC-3)** — compare the "Nodes" value
-
-**AC-3 preprocessing consistently explores fewer nodes**, demonstrating the power of constraint propagation.
-
-## 📄 License
-
-MIT — free to use for academic purposes.
+Open http://127.0.0.1:8000 in your browser.

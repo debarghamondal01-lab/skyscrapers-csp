@@ -1,23 +1,23 @@
-# main.py
+﻿# main.py
 # FastAPI Backend for Skyscrapers CSP Game
 
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List
 import time
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from typing import List, Literal
 
 from csp_solver import SkyscrapersCSP
 from generator import generate_puzzle
 
-app = FastAPI(title="Skyscrapers CSP API", version="1.0.0")
+app = FastAPI(title="Skyscrapers CSP API", version="1.3.1")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -25,20 +25,16 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
-# ---------- Models ----------
-class BoardInput(BaseModel):
-    board: List[List[int]]
-
 class SolveInput(BaseModel):
-    board: List[List[int]]
+    board: List[List[int]] = Field(..., min_length=4, max_length=6)
     clues: dict
+
 
 class HintRequest(BaseModel):
-    board: List[List[int]]
+    board: List[List[int]] = Field(..., min_length=4, max_length=6)
     clues: dict
 
 
-# ---------- Helpers ----------
 def _count_visible(line):
     count = 0
     max_seen = 0
@@ -51,80 +47,117 @@ def _count_visible(line):
 
 def _solve_with_clues(board, clues, use_ac3=False):
     n = len(board)
-    start = time.time()
+    if any(len(row) != n for row in board):
+        raise HTTPException(status_code=400, detail="Board must be a square grid.")
+
+    start = time.perf_counter()
+    overwrote_conflicts = False
+
     solver = SkyscrapersCSP(n, clues, initial_board=board)
+    result = solver.backtracking_search(use_forward_checking=True, use_ac3=use_ac3)
 
-    # Auto-apply AC-3 for larger grids to prevent explosion in search space
-    auto_ac3 = (n >= 5)
-    actual_ac3 = use_ac3 or auto_ac3
+    if result is None and any(val != 0 for row in board for val in row):
+        overwrote_conflicts = True
+        solver = SkyscrapersCSP(n, clues)
+        result = solver.backtracking_search(use_forward_checking=True, use_ac3=use_ac3)
 
-    if actual_ac3:
-        result = solver.backtracking_search(use_forward_checking=True, use_ac3=True)
-        if result is None:
-            return {"solved": False, "solution": None}
-        sol = [[0] * n for _ in range(n)]
-        for (r, c), val in result.items():
-            sol[r][c] = val
-    else:
-        sol = solver.solve()
-        if sol is None:
-            return {"solved": False, "solution": None}
+    if result is None:
+        return {"solved": False, "solution": None, "overwrote_conflicts": False}
 
-    elapsed = round(time.time() - start, 4)
+    sol = [[0] * n for _ in range(n)]
+    for (r, c), val in result.items():
+        sol[r][c] = val
+
+    elapsed = round(time.perf_counter() - start, 4)
     stats = solver.get_stats()
     stats["time_seconds"] = elapsed
-    return {"solved": True, "solution": sol, "algorithm_stats": stats}
+    stats["ac3_enabled"] = use_ac3
+    return {
+        "solved": True,
+        "solution": sol,
+        "overwrote_conflicts": overwrote_conflicts,
+        "algorithm_stats": stats,
+    }
 
 
-# ---------- Page Routes ----------
 @app.get("/")
 def read_root():
     return FileResponse("static/landing.html")
+
 
 @app.get("/game")
 def read_game():
     return FileResponse("static/game.html")
 
 
-# ---------- API Endpoints ----------
+@app.get("/favicon.ico")
+def favicon():
+    return FileResponse("static/favicon.svg", media_type="image/svg+xml")
+
+
 @app.get("/generate")
-def generate(n: int = 4, difficulty: str = "medium"):
-    start = time.time()
-    clues, solution = generate_puzzle(n, difficulty)
-    elapsed = round(time.time() - start, 3)
+def generate(
+    n: int = Query(default=4, ge=4, le=6),
+    difficulty: Literal["easy", "medium", "hard"] = Query(default="medium"),
+):
+    start = time.perf_counter()
+    clues, _ = generate_puzzle(n, difficulty)
+    elapsed = round(time.perf_counter() - start, 4)
     return {
         "n": n,
         "difficulty": difficulty,
         "clues": clues,
-        "solution": solution,
-        "generation_time_seconds": elapsed
+        "generation_time_seconds": elapsed,
     }
+
 
 @app.post("/solve")
 def solve_endpoint(data: SolveInput):
     return _solve_with_clues(data.board, data.clues, use_ac3=False)
 
+
 @app.post("/solve-ac3")
 def solve_ac3_endpoint(data: SolveInput):
     return _solve_with_clues(data.board, data.clues, use_ac3=True)
+
 
 @app.post("/hint")
 def get_hint(data: HintRequest):
     n = len(data.board)
     solver = SkyscrapersCSP(n, data.clues, initial_board=data.board)
-    solution = solver.solve()
-    if solution is None:
-        return {"hint": None, "message": "No solution exists for this board."}
+    result = solver.backtracking_search(use_forward_checking=True, use_ac3=True)
+
+    if result is None:
+        clean_solver = SkyscrapersCSP(n, data.clues)
+        clean_result = clean_solver.backtracking_search(use_forward_checking=True, use_ac3=True)
+        if clean_result is not None:
+            wrong_cells = [
+                [r, c]
+                for r in range(n)
+                for c in range(n)
+                if data.board[r][c] != 0 and data.board[r][c] != clean_result[(r, c)]
+            ]
+            if wrong_cells:
+                return {
+                    "hint": None,
+                    "wrong_cells": wrong_cells,
+                    "message": f"{len(wrong_cells)} placed cell(s) conflict with the unique solution (highlighted in red). Clear or fix them first.",
+                }
+        return {"hint": None, "wrong_cells": [], "message": "No valid solution exists for these clues."}
+
     for r in range(n):
         for c in range(n):
             if data.board[r][c] == 0:
+                val = result[(r, c)]
                 return {
                     "row": r,
                     "col": c,
-                    "value": solution[r][c],
-                    "message": f"Try {solution[r][c]} at row {r+1}, column {c+1}"
+                    "value": val,
+                    "wrong_cells": [],
+                    "message": f"Place {val} at row {r + 1}, column {c + 1}.",
                 }
-    return {"hint": None, "message": "Board is already complete!"}
+    return {"hint": None, "wrong_cells": [], "message": "Board is already complete."}
+
 
 @app.post("/validate")
 def validate(data: SolveInput):
@@ -139,17 +172,11 @@ def validate(data: SolveInput):
         for i in range(n):
             if i != c and board[r][i] == val:
                 return True
-        for i in range(n):
             if i != r and board[i][c] == val:
                 return True
         return False
 
-    conflicts = []
-    for r in range(n):
-        for c in range(n):
-            if has_conflict(r, c):
-                conflicts.append([r, c])
-
+    conflicts = [[r, c] for r in range(n) for c in range(n) if has_conflict(r, c)]
     filled = all(board[r][c] != 0 for r in range(n) for c in range(n))
 
     solved = False
@@ -157,15 +184,15 @@ def validate(data: SolveInput):
         clues_ok = True
         for c in range(n):
             col = [board[r][c] for r in range(n)]
-            if clues['top'][c] and _count_visible(col) != clues['top'][c]:
+            if clues.get("top", [0] * n)[c] and _count_visible(col) != clues["top"][c]:
                 clues_ok = False
-            if clues['bottom'][c] and _count_visible(col[::-1]) != clues['bottom'][c]:
+            if clues.get("bottom", [0] * n)[c] and _count_visible(col[::-1]) != clues["bottom"][c]:
                 clues_ok = False
         for r in range(n):
             row = board[r]
-            if clues['left'][r] and _count_visible(row) != clues['left'][r]:
+            if clues.get("left", [0] * n)[r] and _count_visible(row) != clues["left"][r]:
                 clues_ok = False
-            if clues['right'][r] and _count_visible(row[::-1]) != clues['right'][r]:
+            if clues.get("right", [0] * n)[r] and _count_visible(row[::-1]) != clues["right"][r]:
                 clues_ok = False
         solved = clues_ok
 
@@ -173,5 +200,5 @@ def validate(data: SolveInput):
         "valid": len(conflicts) == 0,
         "conflicts": conflicts,
         "completed": filled,
-        "solved": solved
+        "solved": solved,
     }
